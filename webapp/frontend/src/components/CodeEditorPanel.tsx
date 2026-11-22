@@ -67,7 +67,7 @@ export default function CodeEditorPanel({ code, onChange, onRun, errors, autoRun
       </div>
 
       {errors.length > 0 && (
-        <div className="bg-red-900 bg-opacity-50 border-t border-red-700 px-4 py-3">
+        <div className="bg-red-900/50 border-t border-red-700 px-4 py-3">
           {errors.map((err, i) => (
             <div key={i} className="text-red-200 text-sm font-mono">{err}</div>
           ))}

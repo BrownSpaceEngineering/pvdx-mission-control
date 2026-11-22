@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ALLOWED_P5_METHODS } from "@/lib/p5AllowedMethods";
+import { DISPLAY_HEIGHT, DISPLAY_WIDTH } from "@/lib/display";
 
 interface P5CanvasProps {
   code: string;
@@ -8,6 +9,9 @@ interface P5CanvasProps {
   onStop: () => void;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
 }
+
+type P5Instance = { createCanvas: (w: number, h: number) => unknown; remove: () => void };
+type P5Constructor = new (sketch: (p: P5Instance) => void, node: HTMLElement) => P5Instance;
 
 const dangerousPatterns = [
   { pattern: /\beval\s*\(/, msg: "eval() - can execute arbitrary code" },
@@ -35,11 +39,11 @@ function validateAndWrap(code: string): string {
 
 export default function P5Canvas({ code, isRunning, onError, onStop, onCanvasReady }: P5CanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const sketchRef = useRef<any>(null);
-  const [p5, setP5] = useState<any>(null);
+  const sketchRef = useRef<P5Instance | null>(null);
+  const [p5, setP5] = useState<P5Constructor | null>(null);
 
   useEffect(() => {
-    import("p5").then((mod) => setP5(() => mod.default));
+    import("p5").then((mod) => setP5(() => mod.default as unknown as P5Constructor));
   }, []);
 
   useEffect(() => {
@@ -63,7 +67,7 @@ export default function P5Canvas({ code, isRunning, onError, onStop, onCanvasRea
     try {
       const wrappedCode = validateAndWrap(code);
       const rawSketchFn = new Function(wrappedCode)();
-      const wrappedSketchFn = (pInstance: any) => {
+      const wrappedSketchFn = (pInstance: P5Instance) => {
         const restrictedP = new Proxy(pInstance, {
           get(target, prop) {
             if (typeof prop !== "string") return Reflect.get(target, prop);
@@ -71,8 +75,8 @@ export default function P5Canvas({ code, isRunning, onError, onStop, onCanvasRea
               throw new Error(`'p.${prop}' is not available in this environment.`);
             }
             if (prop === "createCanvas") {
-              return (..._args: any[]) => {
-                const result = target.createCanvas(256, 64);
+              return () => {
+                const result = target.createCanvas(DISPLAY_WIDTH, DISPLAY_HEIGHT);
                 const canvas = containerRef.current?.querySelector("canvas") as HTMLCanvasElement | null;
                 if (canvas) {
                   canvas.style.height = "100%";
@@ -106,12 +110,12 @@ export default function P5Canvas({ code, isRunning, onError, onStop, onCanvasRea
     }
 
     return cleanup;
-  }, [code, isRunning, onError, onStop, p5]);
+  }, [code, isRunning, onError, onStop, onCanvasReady, p5]);
 
   return (
     <div
       className="bg-white rounded-lg shadow-inner overflow-hidden relative border-2 border-[#41afaa]"
-      style={{ width: "100%", aspectRatio: "256/64" }}
+      style={{ width: "100%", aspectRatio: `${DISPLAY_WIDTH}/${DISPLAY_HEIGHT}` }}
     >
       {!isRunning && (
         <div className="absolute inset-0 flex items-center justify-center">

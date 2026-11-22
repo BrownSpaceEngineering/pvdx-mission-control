@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { API_URL } from "@/lib/api";
 
 type TelemetryData = {
     battery: number | null;
@@ -30,7 +31,7 @@ export default function TelemetryPanel() {
     useEffect(() => {
         const poll = async () => {
             try {
-                const res = await fetch("http://localhost:8000/telemetry");
+                const res = await fetch(`${API_URL}/telemetry`);
                 if (!res.ok) throw new Error();
                 const json = await res.json();
                 setData(json);

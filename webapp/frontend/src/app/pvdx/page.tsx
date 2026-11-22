@@ -1,6 +1,5 @@
 import Navbar from "@/components/Navbar";
 import TelemetryPanel from "@/components/TelemetryPanel";
-import React from "react";
 
 const BatteryCircle = ({ voltage, label }: { voltage: string, label: string }) => (
   <div className="flex flex-col items-center gap-2">
@@ -11,15 +10,13 @@ const BatteryCircle = ({ voltage, label }: { voltage: string, label: string }) =
   </div>
 );
 
-export default function Home() {
+export default function PvdxPage() {
   return (
-    // Main page container
     <div className="min-h-screen flex flex-col bg-[#0f1c35] text-white">
       <Navbar />
 
-      {/* Main content area, scrolls independently of Navbar */}
       <main className="flex-1 overflow-y-auto p-6 md:p-10">
-        
+
         {/* Main grid layout for the cards */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
@@ -31,7 +28,6 @@ export default function Home() {
           {/* Card 1: Last Transmission (Spans 2 columns) */}
           <div className="lg:col-span-2 bg-[#1a2d4a] rounded-2xl p-6 shadow-lg">
             <div className="flex flex-col md:flex-row justify-between">
-              {/* Left Side */}
               <div>
                 {/* TODO: Add Clock Icon here */}
                 <h3 className="text-2xl font-semibold mb-4">Last Transmission</h3>
@@ -58,19 +54,13 @@ export default function Home() {
                   </p>
                 </div>
               </div>
-              {/* Right Side */}
-              <div className="mt-4 md:mt-0">
-                <p className="text-gray-500 italic">
-                    
-                </p>
-              </div>
             </div>
           </div>
 
           {/* Card 2: Battery Info */}
           <div className="bg-[#1a2d4a] rounded-2xl p-6 shadow-lg">
             <h3 className="text-2xl font-semibold mb-6">Battery Info</h3>
-            
+
             {/* Li-ion Section */}
             <div className="mb-6">
               <h4 className="text-lg font-medium text-gray-300 mb-4">Li-ion</h4>
@@ -82,7 +72,7 @@ export default function Home() {
 
             {/* LifePO4 Section */}
             <div>
-              <h4 className="text-lg font-medium text-gray-300 mb-4">LifePO4</h4>
+              <h4 className="text-lg font-medium text-gray-300 mb-4">LiFePO₄</h4>
               <div className="flex flex-wrap gap-4">
                 <BatteryCircle voltage="4.08" label="1" />
                 <BatteryCircle voltage="4.08" label="2" />
@@ -97,11 +87,11 @@ export default function Home() {
             <h3 className="text-2xl font-semibold mb-6">Ambient Temperatures</h3>
             <div className="flex flex-col md:flex-row justify-around items-center gap-6 mt-8">
               <div className="flex flex-col items-center">
-                <span className="text-5xl font-bold text-yellow-500">124 C</span>
+                <span className="text-5xl font-bold text-yellow-500">124 °C</span>
                 <span className="text-sm text-gray-400 mt-2">Radio</span>
               </div>
               <div className="flex flex-col items-center">
-                <span className="text-5xl font-bold text-yellow-500">24.38 C</span>
+                <span className="text-5xl font-bold text-yellow-500">24.38 °C</span>
                 <span className="text-sm text-gray-400 mt-2">Radio</span>
               </div>
             </div>
@@ -110,7 +100,7 @@ export default function Home() {
           {/* Card 4: IMU (Spans 2 columns) */}
           <div className="lg:col-span-2 bg-[#1a2d4a] rounded-2xl p-6 shadow-lg">
             <h3 className="text-2xl font-semibold mb-6">IMU</h3>
-            
+
             {/* IMU Data Grid */}
             <div className="grid grid-cols-3 gap-6 text-center md:text-left">
               {/* Acc */}
@@ -142,12 +132,7 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Placeholder text at bottom */}
-            <div className="mt-8 flex flex-col md:flex-row justify-between text-gray-600 italic gap-4">
-              <span>put a vector here</span>
-              <span>put a vector here</span>
-              <span>put a vector here</span>
-            </div>
+            {/* TODO: add a vector visualization for each of Acc / Gyro / Mag */}
           </div>
 
         </div>

@@ -1,13 +1,11 @@
 import Navbar from "@/components/Navbar";
 
-export default function Home() {
+export default function AboutPage() {
     return (
-        <div className="h-screen flex flex-col overflow-hidden">
+        <div className="min-h-screen flex flex-col bg-[#0f1c35] text-white">
             <Navbar />
-            <main className="About Page" />
-                <div>   
-
-                </div>
+            {/* TODO: About page content */}
+            <main className="flex-1" />
         </div>
     );
 }

@@ -1,6 +1,10 @@
+import os
+
 import redis
 
-redis_client = redis.Redis(host='localhost', port=6379, decode_responses=True)
+redis_client = redis.Redis.from_url(
+    os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True
+)
 
 def set_cache(key: str, value: str, expire_seconds: int = 3600):
     return redis_client.setex(key, expire_seconds, value)

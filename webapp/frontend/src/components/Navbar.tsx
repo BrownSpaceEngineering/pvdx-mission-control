@@ -1,45 +1,31 @@
-import Image from 'next/image';
-import Link from 'next/link';
+import Image from "next/image";
+import Link from "next/link";
+
+const NAV_LINKS = [
+    { href: "/", label: "Home" },
+    { href: "/pvdx", label: "PVDX" },
+    { href: "/learn", label: "Learn" },
+    { href: "/about", label: "About" },
+    { href: "/team", label: "Team" },
+];
 
 export default function Navbar() {
     return (
-        <nav className="w-full bg-[#2F3F60] px-8 py-4 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-                <Image
-                    src="/bse-logo-light.png"
-                    alt="BSE Logo"
-                    width={140}
-                    height={140}
-                />
-                <div className="w-10 h-10"></div>
-                <span className="text-white font-bold text-2xl"></span>
-            </div>
+        <nav className="w-full bg-[#2F3F60] px-4 md:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+            <Link href="/">
+                <Image src="/bse-logo-light.png" alt="BSE Logo" width={140} height={56} priority />
+            </Link>
 
-            <div className="flex items-center gap-12">
-                <Link
-                    href="/"
-                    className="text-white hover:text-gray-300 transition-colors font-semibold text-xl"
-                >
-                    Home
-                </Link>
-                <Link
-                    href="/pvdx"
-                    className="text-white hover:text-gray-300 transition-colors font-semibold text-xl"
-                >
-                    PVDX
-                </Link>
-                <Link
-                    href="/learn"
-                    className="text-white hover:text-gray-300 transition-colors font-semibold text-xl"
-                >
-                    Learn
-                </Link>
-                <Link
-                    href="/about"
-                    className="text-white hover:text-gray-300 transition-colors font-semibold text-xl"
-                >
-                    About
-                </Link>
+            <div className="flex items-center gap-6 md:gap-12">
+                {NAV_LINKS.map(({ href, label }) => (
+                    <Link
+                        key={href}
+                        href={href}
+                        className="text-white hover:text-gray-300 transition-colors font-semibold text-lg md:text-xl"
+                    >
+                        {label}
+                    </Link>
+                ))}
             </div>
         </nav>
     );

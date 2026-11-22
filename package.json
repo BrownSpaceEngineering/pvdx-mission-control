@@ -1,0 +1,10 @@
+{
+  "name": "pvdx-mission-control",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix webapp/frontend run dev",
+    "build": "npm --prefix webapp/frontend run build",
+    "start": "npm --prefix webapp/frontend run start",
+    "lint": "npm --prefix webapp/frontend run lint"
+  }
+}

@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import time
+
+import pytest
+
+import commands_catalog as catalog
+
+FUTURE = int(time.time()) + 3600
+
+VALID = {
+    "set_device_enabled": ({"device": 3, "enabled": False}, "set_device_enabled"),
+    "set_device_broken": ({"device": 3, "broken": True}, "set_device_broken"),
+    "sleep_transmit": ({"seconds": 600}, "sleep_transmit"),
+    "reboot": ({}, "reboot"),
+    "take_picture": ({"timestamp": FUTURE}, None),
+    "send_pictures": ({"count": 2}, None),
+    "set_kepler_coefficients": (
+        {
+            "inclination": 51.6,
+            "raan": 120.5,
+            "eccentricity": 0.0007,
+            "argument_of_perigee": 90,
+            "mean_anomaly": 270,
+            "mean_motion": 15.5,
+        },
+        "set_kepler_coefficients",
+    ),
+    "set_unix_time": ({}, None),
+    "set_adcs_opmode": ({"mode": 1}, "set_adcs_opmode"),
+    "set_power_mode": ({"mode": 2}, "set_power_mode"),
+}
+
+
+def test_catalog_matches_the_team_table(team_client):
+    entries = team_client.get("/team/commands/catalog").json()
+    assert len(entries) == 13
+    sizes = {e["label"]: e["data_bytes"] for e in entries}
+    assert sizes == {
+        "Set device as enabled/disabled": 3,
+        "Set device as broken/unbroken": 3,
+        "Update display": 8192,
+        "Sleep transmit": 4,
+        "Turn off transmit": 0,
+        "Reboot": 1,
+        "Take picture": 4,
+        "Send pictures": 4,
+        "Set Kepler coefficients": 24,
+        "Set Unix Time": 4,
+        "Set ADCS Opmode": 2,
+        "ADCS Update Parameters": 36,
+        "Set power mode": 2,
+    }
+    unavailable = {e["name"] for e in entries if not e["available"]}
+    assert unavailable == {"update_display", "turn_off_transmit", "adcs_update_parameters"}
+
+
+@pytest.mark.parametrize("name", sorted(VALID))
+def test_each_command_can_be_queued(team_client, name):
+    args, confirm = VALID[name]
+    response = team_client.post("/team/commands", json={"command": name, "args": args, "confirm": confirm})
+    assert response.status_code == 201, response.text
+    job = response.json()
+    assert job["state"] == "queued" and job["kind"] == "command" and job["priority"] == 0
+
+
+def test_fixed_arguments_are_added(team_client):
+    reboot = team_client.post("/team/commands", json={"command": "reboot", "confirm": "reboot"}).json()
+    assert reboot["args"] == {"flag": 1}
+    clock = team_client.post("/team/commands", json={"command": "set_unix_time"}).json()
+    assert clock["args"] == {"at_transmission": True}
+
+
+def test_risky_commands_need_confirmation(team_client):
+    response = team_client.post("/team/commands", json={"command": "reboot"})
+    assert response.status_code == 422 and "type reboot to confirm" in response.json()["detail"]
+    wrong = team_client.post("/team/commands", json={"command": "reboot", "confirm": "Reboot!"})
+    assert wrong.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("name", "args", "message"),
+    [
+        ("set_adcs_opmode", {"mode": 2}, "must be one of"),
+        ("sleep_transmit", {"seconds": 0}, "at least"),
+        ("sleep_transmit", {"seconds": 2**32}, "at most"),
+        ("sleep_transmit", {"seconds": 1.5}, "whole number"),
+        ("set_device_enabled", {"device": 1, "enabled": "yes"}, "true or false"),
+        ("set_device_enabled", {"device": 1, "enabled": True, "extra": 1}, "Unexpected argument"),
+        ("send_pictures", {"count": True}, "must be a number"),
+        ("take_picture", {"timestamp": int(time.time()) - 10}, "in the future"),
+        ("set_kepler_coefficients", {"inclination": 200}, "at most"),
+    ],
+)
+def test_bad_arguments_are_refused(team_client, name, args, message):
+    confirm = name if catalog.find(name).risky else None
+    response = team_client.post("/team/commands", json={"command": name, "args": args, "confirm": confirm})
+    assert response.status_code == 422
+    assert message in response.json()["detail"]
+
+
+@pytest.mark.parametrize("name", ["update_display", "turn_off_transmit", "adcs_update_parameters", "nope"])
+def test_unavailable_commands_are_refused(team_client, name):
+    response = team_client.post("/team/commands", json={"command": name, "confirm": name})
+    assert response.status_code == 422
+
+
+def test_turn_off_transmit_can_be_enabled(settings, redis_client):
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    import auth
+    import db
+    from app import create_app
+    from tests.conftest import TEAM_PASSWORD, TEAM_USER
+
+    app = create_app(replace(settings, allow_turn_off_transmit=True), bus_client=redis_client)
+    with db.connection(settings.db_path) as conn:
+        auth.create_user(conn, TEAM_USER, TEAM_PASSWORD, db.utcnow())
+    client = TestClient(app)
+    client.post("/auth/login", json={"username": TEAM_USER, "password": TEAM_PASSWORD})
+    response = client.post("/team/commands", json={"command": "turn_off_transmit", "confirm": "turn_off_transmit"})
+    assert response.status_code == 201, response.text
+
+
+def test_picture_command_expires_before_its_time(team_client):
+    job = team_client.post("/team/commands", json={"command": "take_picture", "args": {"timestamp": FUTURE}}).json()
+    assert job["expires_at"] < time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(FUTURE))
+
+
+def test_commands_are_audited(team_client):
+    team_client.post("/team/commands", json={"command": "send_pictures", "args": {"count": 1}})
+    entries = team_client.get("/team/audit").json()
+    created = [e for e in entries if e["action"] == "command.created"]
+    assert created and created[0]["actor"] == "ops" and created[0]["detail"]["command"] == "send_pictures"

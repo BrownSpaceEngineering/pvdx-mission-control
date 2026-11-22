@@ -1,2 +1,8 @@
 webapp/backend/__pycache__
 webapp/backend/mission_control.db
+.DS_Store
+__pycache__/
+.pytest_cache/
+.venv/
+*.db-wal
+*.db-shm

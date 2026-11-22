@@ -1,7 +1,7 @@
 import Navbar from "@/components/Navbar";
-import CodingEnv from "@/components/CodingEnv"
+import CodingEnv from "@/components/CodingEnv";
 
-export default function Home() {
+export default function LearnPage() {
     return (
         <div className="h-screen flex flex-col overflow-hidden">
             <Navbar />
