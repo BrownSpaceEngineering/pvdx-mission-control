@@ -36,6 +36,7 @@ PUBLIC_STATUS_TEXT = {
     QUEUED: "Approved, waiting for PVDX to pass over the ground station",
     SENDING: "Being sent to PVDX now",
     DELIVERED: "Delivered to PVDX",
+    TRANSMITTED: "Sent to PVDX (not confirmed)",
     FAILED: "Not sent yet; the team may try again",
     CANCELLED: "Cancelled",
     EXPIRED: "Expired before it could be sent",
@@ -230,7 +231,7 @@ def create_command(
     command = catalog.find(name)
     if command is None:
         raise Invalid(f"Unknown command {name!r}")
-    if not catalog.is_available(command, settings):
+    if not command.available:
         raise Invalid(f"{command.label} is disabled: {command.unavailable_reason}")
     try:
         clean = catalog.validate(command, args, now)
@@ -280,16 +281,14 @@ def cancel(conn: sqlite3.Connection, job_id: str, actor: str, now: dt.datetime) 
     return get(conn, job_id)
 
 
-def retry(
-    conn: sqlite3.Connection, job_id: str, actor: str, now: dt.datetime, settings: Settings
-) -> sqlite3.Row:
+def retry(conn: sqlite3.Connection, job_id: str, actor: str, now: dt.datetime) -> sqlite3.Row:
     with transaction(conn):
         _expire_due(conn, now)
         job = get(conn, job_id)
         if job["state"] != FAILED:
             raise Conflict(f"Only failed jobs can be retried; this one is {job['state']}")
         if job["kind"] == "command":
-            problem = catalog.send_problem(job["command"], json.loads(job["args"]), now, settings)
+            problem = catalog.send_problem(job["command"], json.loads(job["args"]), now)
             if problem:
                 raise Conflict(problem)
         conn.execute(
@@ -320,9 +319,9 @@ def next_queued(conn: sqlite3.Connection) -> sqlite3.Row | None:
     ).fetchone()
 
 
-def send_problem(job: sqlite3.Row, now: dt.datetime, settings: Settings) -> str | None:
+def send_problem(job: sqlite3.Row, now: dt.datetime) -> str | None:
     if job["kind"] == "command":
-        return catalog.send_problem(job["command"], json.loads(job["args"]), now, settings)
+        return catalog.send_problem(job["command"], json.loads(job["args"]), now)
     payload = job["payload"]
     if payload is None or len(payload) != display.BYTES:
         return "The stored image has the wrong size"
@@ -422,8 +421,6 @@ def apply_status(conn: sqlite3.Connection, message: dict, now: dt.datetime) -> s
             return "stale_attempt"
         if row["state"] not in (SENDING, FAILED):
             return "ignored"
-        if state == "transmitted" and row["kind"] != "command":
-            return "invalid_for_kind"
 
         stamp = iso(now)
         if state in ("accepted", "sending"):

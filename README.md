@@ -4,9 +4,8 @@
 
 - `/webapp` - Frontend and backend for the PVDX Mission Control Web App
 - `/ground_station` - The message contract between the web app and the ground station,
-                    and a mock ground station to develop against.
-                    NOTE: The real ground station code (CFDP, USLP, radio) is separate;
-                    this repo only concerns itself with web app-ground station interaction.
+                    and a mock ground station for development. The CFDP, USLP and radio
+                    code live in gr-ccsds and run on the ground station computer.
 - `/services` - Service configs for running web app deployment, frontend, backend, database
 
 ## Running/Building the Project (IN PROGRESS)

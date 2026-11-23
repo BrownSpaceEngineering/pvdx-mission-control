@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -49,13 +50,6 @@ def checkerboard(index: int) -> bytes:
     return bytes((levels[i] << 4) | levels[i + 1] for i in range(0, len(levels), 2))
 
 
-def _text(fields: dict, key: str) -> str | None:
-    value = fields.get(key.encode(), fields.get(key))
-    if value is None:
-        return None
-    return value.decode() if isinstance(value, bytes) else str(value)
-
-
 class MockGroundStation:
     def __init__(
         self,
@@ -71,6 +65,7 @@ class MockGroundStation:
         self.rng = rng or random.Random()
         self.clock = clock
         self.pictures_sent = 0
+        self.iv_curves_sent = 0
 
 
     def beat(self) -> None:
@@ -98,30 +93,40 @@ class MockGroundStation:
             approximate=True,
         )
 
-    def emit_picture(self) -> str:
-        self.pictures_sent += 1
-        payload = checkerboard(self.pictures_sent)
-        downlink_id = f"mock-{self.clock().strftime('%Y%m%dT%H%M%S')}-{self.pictures_sent}"
+    def _emit_file(self, name: str, kind: str, fmt: str, payload: bytes, **extra: object) -> str:
+        downlink_id = f"mock-{name}-{self.clock().strftime('%Y%m%dT%H%M%S')}"
         body = {
             "version": CONTRACT_VERSION,
             "downlink_id": downlink_id,
-            "kind": "picture",
-            "format": "gray4",
-            "width": 256,
-            "height": 64,
+            "kind": kind,
+            "format": fmt,
             "size": len(payload),
             "sha256": hashlib.sha256(payload).hexdigest(),
             "received_at": self.clock().isoformat(),
             "simulated": True,
+            **extra,
         }
         self.client.xadd(
             DOWNLINK_STREAM,
-            {"type": "downlink.picture", "json": json.dumps(body), "payload": payload},
+            {"type": "downlink.file", "json": json.dumps(body), "payload": payload},
             maxlen=STREAM_MAX_LENGTH,
             approximate=True,
         )
         return downlink_id
 
+    def emit_picture(self) -> str:
+        self.pictures_sent += 1
+        payload = checkerboard(self.pictures_sent)
+        return self._emit_file(f"pic{self.pictures_sent}", "picture", "gray4", payload, width=256, height=64)
+
+    def emit_iv_curve(self) -> str:
+        self.iv_curves_sent += 1
+        rows = ["voltage_v,current_a"]
+        for step in range(21):
+            voltage = step * 0.05
+            rows.append(f"{voltage:.2f},{0.022 * (1 - voltage**8):.5f}")
+        payload = ("\n".join(rows) + "\n").encode()
+        return self._emit_file(f"iv{self.iv_curves_sent}", "iv_curve", "csv", payload)
 
     def _wait(self, seconds: float) -> None:
         if self.config.time_scale > 0:
@@ -135,9 +140,9 @@ class MockGroundStation:
         return False
 
     def handle(self, fields: dict) -> str:
-        kind = _text(fields, "type")
+        kind = fields.get(b"type", b"").decode(errors="replace")
         try:
-            body = json.loads(_text(fields, "json") or "")
+            body = json.loads(fields.get(b"json", b""))
         except ValueError:
             log.warning("unreadable job entry")
             return "unreadable"
@@ -167,7 +172,7 @@ class MockGroundStation:
         return "unknown_type"
 
     def _send_image(self, job_id: str, attempt: int, body: dict, fields: dict) -> str:
-        payload = fields.get(b"payload", fields.get("payload"))
+        payload = fields.get(b"payload")
         if (
             not isinstance(payload, bytes)
             or len(payload) != body.get("size")
@@ -199,6 +204,9 @@ class MockGroundStation:
             self.status(job_id, attempt, "failed", error="Simulated transmit failure (mock)")
             return "failed"
         self.status(job_id, attempt, "transmitted")
+        if body.get("command") == "send_iv_curve":
+            self._wait(self.config.picture_delay)
+            self.emit_iv_curve()
         if body.get("command") == "send_pictures":
             count = (body.get("args") or {}).get("count", 1)
             count = max(0, min(int(count), MAX_SIMULATED_PICTURES)) if isinstance(count, int) else 1
@@ -248,7 +256,5 @@ class MockGroundStation:
             except redis.RedisError as exc:
                 log.warning("redis error: %s", exc)
                 stop.wait(2)
-        try:
+        with contextlib.suppress(redis.RedisError):
             self.client.delete(HEARTBEAT_KEY)
-        except redis.RedisError:
-            pass

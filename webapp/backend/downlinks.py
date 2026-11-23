@@ -11,7 +11,7 @@ from db import audit, iso, parse_iso
 
 MAX_BYTES = 4 * 1024 * 1024
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
-KINDS = {"picture"}
+KINDS = {"picture", "iv_curve", "file"}
 
 LIST_COLUMNS = "id, kind, format, width, height, size, sha256, received_at, stored_at, info"
 

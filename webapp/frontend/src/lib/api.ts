@@ -15,15 +15,11 @@ export class ApiError extends Error {
 }
 
 async function errorMessage(res: Response): Promise<string> {
-  try {
-    const body = await res.json();
-    if (typeof body?.detail === "string") return body.detail;
-    if (Array.isArray(body?.detail)) {
-      const parts = body.detail.map((d: { msg?: string }) => d.msg).filter(Boolean);
-      if (parts.length) return parts.join("; ");
-    }
-  } catch {
-    return `Request failed (${res.status})`;
+  const body = await res.json().catch(() => null);
+  if (typeof body?.detail === "string") return body.detail;
+  if (Array.isArray(body?.detail)) {
+    const parts = body.detail.map((d: { msg?: string }) => d.msg).filter(Boolean);
+    if (parts.length) return parts.join("; ");
   }
   return `Request failed (${res.status})`;
 }

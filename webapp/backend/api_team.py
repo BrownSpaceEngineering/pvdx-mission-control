@@ -24,30 +24,20 @@ def _job(conn: sqlite3.Connection, job_id: str, request: Request) -> dict:
 
 
 @router.get("/overview")
-def overview(
-    request: Request,
-    conn: sqlite3.Connection = Depends(get_db),
-    user: dict = Depends(require_team),
-) -> dict:
+def overview(request: Request, conn: sqlite3.Connection = Depends(get_db)) -> dict:
     settings = request.app.state.settings
     now = utcnow()
     active = passes.current(conn, now)
     flight = jobs.in_flight(conn)
     counts = {row[0]: row[1] for row in conn.execute("SELECT state, COUNT(*) FROM jobs GROUP BY state")}
     return {
-        "now": now.isoformat(),
-        "user": user["username"],
         "ground_station": station_status(
             request.app.state.bus, now, settings.heartbeat_max_age_seconds
         ),
         "pass": passes.to_dict(active) if active else None,
         "in_flight": jobs.to_dict(flight, now, settings) if flight else None,
         "counts": counts,
-        "limits": {
-            "pass_max_minutes": settings.pass_max_minutes,
-            "pass_byte_budget": settings.pass_byte_budget,
-            "dispatch_deadline_seconds": settings.dispatch_deadline_seconds,
-        },
+        "pass_max_minutes": settings.pass_max_minutes,
     }
 
 
@@ -155,14 +145,13 @@ def retry(
     conn: sqlite3.Connection = Depends(get_db),
     user: dict = Depends(require_team),
 ) -> dict:
-    jobs.retry(conn, job_id, user["username"], utcnow(), request.app.state.settings)
+    jobs.retry(conn, job_id, user["username"], utcnow())
     return _job(conn, job_id, request)
 
 
 @router.get("/commands/catalog")
-def command_catalog(request: Request) -> list[dict]:
-    settings = request.app.state.settings
-    return [catalog.to_dict(c, settings) for c in catalog.COMMANDS]
+def command_catalog() -> list[dict]:
+    return [catalog.to_dict(c) for c in catalog.COMMANDS]
 
 
 class CommandRequest(BaseModel):

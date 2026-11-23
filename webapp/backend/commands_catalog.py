@@ -4,8 +4,6 @@ import datetime as dt
 import math
 from dataclasses import dataclass
 
-from settings import Settings
-
 UINT16_MAX = 2**16 - 1
 UINT32_MAX = 2**32 - 1
 INT32_MAX = 2**31 - 1
@@ -49,6 +47,7 @@ class Command:
     available: bool = True
     unavailable_reason: str = ""
     note: str = ""
+    handling: str = ""
 
 
 _DEVICE = Field(
@@ -72,13 +71,7 @@ COMMANDS: tuple[Command, ...] = (
         3,
         (_DEVICE, Field("enabled", "Enabled", "bool", default=True)),
         risky=True,
-    ),
-    Command(
-        "set_device_broken",
-        "Set device as broken/unbroken",
-        3,
-        (_DEVICE, Field("broken", "Broken", "bool", default=True)),
-        risky=True,
+        handling="Direct",
     ),
     Command(
         "update_display",
@@ -89,23 +82,38 @@ COMMANDS: tuple[Command, ...] = (
             "Display images go through the review queue: they're submitted on the "
             "Learn page and approved here."
         ),
+        handling="MRAM",
     ),
     Command(
-        "sleep_transmit",
-        "Sleep transmit",
+        "take_iv_curve",
+        "Take IV Curve",
         4,
-        (Field("seconds", "Seconds to stop transmitting", "int", minimum=1, maximum=UINT32_MAX),),
-        risky=True,
+        (
+            Field(
+                "sampling_resolution",
+                "Sampling resolution",
+                "int",
+                help="Units aren't confirmed yet; check with flight software.",
+                minimum=1,
+                maximum=UINT32_MAX,
+            ),
+        ),
+        handling="Direct",
     ),
     Command(
-        "turn_off_transmit",
-        "Turn off transmit",
-        0,
+        "send_iv_curve",
+        "Send IV Curve",
+        1,
+        handling="Direct",
+    ),
+    Command(
+        "set_transmit",
+        "Turn on/off transmit",
+        1,
+        (Field("on", "Transmit on", "bool", default=True),),
         risky=True,
-        unavailable_reason=(
-            "No command turns transmit back on, so this stays disabled until the team "
-            "confirms how PVDX recovers. Set ALLOW_TURN_OFF_TRANSMIT=1 to enable it."
-        ),
+        note="While transmit is off, PVDX can't send anything down. Turn it back on with this command.",
+        handling="Direct",
     ),
     Command(
         "reboot",
@@ -127,12 +135,14 @@ COMMANDS: tuple[Command, ...] = (
                 help="Unix time in seconds (UTC). Must still be a minute away when it's sent.",
             ),
         ),
+        handling="MRAM",
     ),
     Command(
         "send_pictures",
         "Send pictures",
         4,
         (Field("count", "Number of pictures", "int", minimum=1, maximum=INT32_MAX, default=1),),
+        handling="Direct",
     ),
     Command(
         "set_kepler_coefficients",
@@ -148,6 +158,7 @@ COMMANDS: tuple[Command, ...] = (
         ),
         risky=True,
         note="Field order is assumed from the repo's ADCS format; confirm with flight software.",
+        handling="MRAM",
     ),
     Command(
         "set_unix_time",
@@ -155,6 +166,7 @@ COMMANDS: tuple[Command, ...] = (
         4,
         fixed_args=(("at_transmission", True),),
         note="The ground station fills in the time when it transmits, so a queued command can't set a stale time.",
+        handling="Direct",
     ),
     Command(
         "set_adcs_opmode",
@@ -180,6 +192,7 @@ COMMANDS: tuple[Command, ...] = (
             "The field layout isn't known yet: the team's table says 36 bytes, "
             "but the repo's ADCS format is 28."
         ),
+        handling="MRAM",
     ),
     Command(
         "set_power_mode",
@@ -196,6 +209,7 @@ COMMANDS: tuple[Command, ...] = (
             ),
         ),
         risky=True,
+        handling="Direct",
     ),
 )
 
@@ -206,26 +220,17 @@ def find(name: str) -> Command | None:
     return _BY_NAME.get(name)
 
 
-def is_available(command: Command, settings: Settings) -> bool:
-    if command.name == "turn_off_transmit":
-        return settings.allow_turn_off_transmit
-    return command.available
-
-
-def unavailable_reason(command: Command, settings: Settings) -> str:
-    return "" if is_available(command, settings) else command.unavailable_reason
-
-
-def to_dict(command: Command, settings: Settings) -> dict:
+def to_dict(command: Command) -> dict:
     return {
         "name": command.name,
         "label": command.label,
         "data_bytes": command.data_bytes,
         "fields": [f.to_dict() for f in command.fields],
         "risky": command.risky,
-        "available": is_available(command, settings),
-        "unavailable_reason": unavailable_reason(command, settings),
+        "available": command.available,
+        "unavailable_reason": command.unavailable_reason,
         "note": command.note,
+        "handling": command.handling,
     }
 
 
@@ -300,11 +305,11 @@ def latest_send_time(command: Command, args: dict) -> dt.datetime | None:
     return None
 
 
-def send_problem(name: str, args: dict, now: dt.datetime, settings: Settings) -> str | None:
+def send_problem(name: str, args: dict, now: dt.datetime) -> str | None:
     command = find(name)
     if command is None:
         return f"Unknown command {name!r}"
-    if not is_available(command, settings):
+    if not command.available:
         return f"{command.label} is disabled: {command.unavailable_reason}"
     limit = latest_send_time(command, args)
     if limit is not None and now > limit:

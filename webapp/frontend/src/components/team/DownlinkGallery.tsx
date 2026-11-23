@@ -7,15 +7,17 @@ import type { Downlink } from "@/lib/types";
 import { usePolling } from "@/lib/usePolling";
 import { Card, ErrorText } from "./ui";
 
+const KIND_LABELS: Record<string, string> = { picture: "Picture", iv_curve: "IV curve", file: "File" };
+
 export default function DownlinkGallery() {
   const load = useCallback(() => apiFetch<Downlink[]>("/team/downlinks?limit=24"), []);
   const { data, error } = usePolling(load, 5000);
   const items = data ?? [];
 
   return (
-    <Card title="Pictures from PVDX">
+    <Card title="Received from PVDX">
       {items.length === 0 && !error && (
-        <p className="text-gray-400">None yet. Queue &ldquo;Send pictures&rdquo; to ask for some.</p>
+        <p className="text-gray-400">None yet. Queue &ldquo;Send pictures&rdquo; or &ldquo;Send IV Curve&rdquo; to ask for some.</p>
       )}
       <ul className="flex flex-col gap-4">
         {items.map((item) => (
@@ -31,7 +33,10 @@ export default function DownlinkGallery() {
                 style={{ imageRendering: "pixelated" }}
               />
             ) : (
-              <p className="text-sm text-gray-400">No preview for format {item.format ?? "unknown"}.</p>
+              <p className="text-sm text-gray-300">
+                {KIND_LABELS[item.kind] ?? item.kind}
+                <span className="text-gray-500"> · format {item.format ?? "unknown"}, no preview</span>
+              </p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 mt-2 text-xs text-gray-400">
               <span>

@@ -117,3 +117,14 @@ def test_loop_acknowledges_what_it_handles():
     assert gs.process_available(block_ms=None) == 1
     assert client.xpending(ms.JOBS_STREAM, ms.GROUP)["pending"] == 0
     assert gs.process_available(block_ms=None) == 0
+
+
+def test_send_iv_curve_produces_a_csv_downlink():
+    gs, client = station()
+    gs.handle(command_entry("send_iv_curve", {}))
+    [(_, fields)] = client.xrange(ms.DOWNLINK_STREAM)
+    body = json.loads(fields[b"json"])
+    assert fields[b"type"] == b"downlink.file"
+    assert body["kind"] == "iv_curve" and body["format"] == "csv"
+    assert fields[b"payload"].startswith(b"voltage_v,current_a\n")
+    assert body["sha256"] == hashlib.sha256(fields[b"payload"]).hexdigest()

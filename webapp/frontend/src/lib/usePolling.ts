@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function usePolling<T>(load: () => Promise<T>, intervalMs: number, enabled = true) {
+export function usePolling<T>(load: () => Promise<T>, intervalMs: number) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loadRef = useRef(load);
@@ -21,11 +21,10 @@ export function usePolling<T>(load: () => Promise<T>, intervalMs: number, enable
   }, []);
 
   useEffect(() => {
-    if (!enabled) return;
     refresh();
     const id = setInterval(refresh, intervalMs);
     return () => clearInterval(id);
-  }, [enabled, intervalMs, refresh]);
+  }, [intervalMs, refresh]);
 
   return { data, error, refresh };
 }

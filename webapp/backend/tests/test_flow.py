@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
-from dataclasses import replace
 
 import pytest
 import redis
@@ -83,7 +82,6 @@ def test_odd_statuses_are_ignored(client, team_client, redis_client, dispatcher)
     stream = bus_module.STATUS_STREAM
     assert handle(stream, status_entry(job_id, 7, "delivered")) == "stale_attempt"
     assert handle(stream, status_entry("nope", 1, "delivered")) == "unknown_job"
-    assert handle(stream, status_entry(job_id, 1, "transmitted")) == "invalid_for_kind"
     assert handle(stream, status_entry(job_id, 1, "exploded")) == "invalid"
     v2 = {b"type": b"job.status", b"json": json.dumps({"version": 2, "job_id": job_id}).encode()}
     assert handle(stream, v2) == "unsupported_version"
@@ -147,26 +145,28 @@ def test_waiting_jobs_expire(team_client, redis_client, dispatcher, settings):
     assert team_client.post(f"/team/jobs/{command['id']}/cancel").status_code == 409
 
 
-def test_commands_disabled_after_queueing_are_not_sent(settings, redis_client):
-    from fastapi.testclient import TestClient
+def test_commands_disabled_after_queueing_are_not_sent(team_client, redis_client, dispatcher, monkeypatch):
+    import dataclasses
 
-    import auth
-    from app import create_app
-    from tests.conftest import TEAM_PASSWORD, TEAM_USER
+    import commands_catalog
 
-    app = create_app(replace(settings, allow_turn_off_transmit=True), bus_client=redis_client)
-    with db.connection(settings.db_path) as conn:
-        auth.create_user(conn, TEAM_USER, TEAM_PASSWORD, db.utcnow())
-    team = TestClient(app)
-    team.post("/auth/login", json={"username": TEAM_USER, "password": TEAM_PASSWORD})
-    queued = team.post("/team/commands", json={"command": "turn_off_transmit", "confirm": "turn_off_transmit"}).json()
-    dispatcher = app.state.dispatcher
-    ready(team, redis_client, dispatcher)
-    dispatcher.settings = replace(dispatcher.settings, allow_turn_off_transmit=False)
+    queued = team_client.post("/team/commands", json={"command": "send_iv_curve"}).json()
+    ready(team_client, redis_client, dispatcher)
+    original = commands_catalog.find
+    monkeypatch.setattr(commands_catalog, "find", lambda name: dataclasses.replace(original(name), available=False))
     assert dispatcher.tick() == "not_sendable"
-    failed = team.get(f"/team/jobs/{queued['id']}").json()
+    failed = job(team_client, queued["id"])
     assert failed["state"] == "failed" and "disabled" in failed["error"]
     assert redis_client.xlen(bus_module.JOBS_STREAM) == 0
+
+
+def test_images_sent_as_a_command_end_transmitted(client, team_client, redis_client, dispatcher):
+    job_id = approved_image(client, team_client)
+    ready(team_client, redis_client, dispatcher)
+    dispatcher.tick()
+    deliver(redis_client, dispatcher, status_entry(job_id, 1, "transmitted"))
+    assert job(team_client, job_id)["state"] == "transmitted"
+    assert client.get(f"/public/submissions/{job_id}").json()["status_text"] == "Sent to PVDX (not confirmed)"
 
 
 def test_byte_budget_holds_jobs_for_the_next_pass(client, team_client, redis_client, dispatcher):
@@ -249,6 +249,18 @@ def test_pictures_from_pvdx_are_stored_and_previewed(team_client, redis_client, 
     png = team_client.get("/team/downlinks/pic-1/image.png")
     assert png.status_code == 200 and png.content.startswith(b"\x89PNG")
     assert team_client.get("/team/downlinks/pic-1/raw").content == picture
+
+
+def test_iv_curves_are_stored_without_a_preview(team_client, redis_client, dispatcher):
+    dispatcher.bus.ensure_groups()
+    curve = b"voltage_v,current_a\n0.0,0.021\n0.5,0.018\n"
+    entry = picture_entry("iv-1", curve, kind="iv_curve", format="csv", width=None, height=None)
+    redis_client.xadd(bus_module.DOWNLINK_STREAM, entry)
+    redis_client.xadd(bus_module.DOWNLINK_STREAM, picture_entry("odd-1", curve, kind="telemetry"))
+    dispatcher.consume_once(block_ms=None)
+    listed = team_client.get("/team/downlinks").json()
+    assert [(d["id"], d["kind"], d["previewable"]) for d in listed] == [("iv-1", "iv_curve", False)]
+    assert team_client.get("/team/downlinks/iv-1/raw").content == curve
 
 
 @pytest.mark.parametrize("state", ["queued", "pending_review"])

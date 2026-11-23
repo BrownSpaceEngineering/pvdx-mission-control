@@ -45,7 +45,6 @@ class Settings:
     heartbeat_max_age_seconds: float = 15
     pass_max_minutes: float = 20
     pass_byte_budget: int = 0
-    allow_turn_off_transmit: bool = False
     background_tasks: bool = True
     fake_telemetry: bool = True
     consumer_name: str = "backend"
@@ -68,7 +67,6 @@ def load_settings() -> Settings:
         heartbeat_max_age_seconds=_number("HEARTBEAT_MAX_AGE_SECONDS", 15),
         pass_max_minutes=_number("PASS_MAX_MINUTES", 20),
         pass_byte_budget=int(_number("PASS_BYTE_BUDGET", 0)),
-        allow_turn_off_transmit=_flag("ALLOW_TURN_OFF_TRANSMIT", False),
         background_tasks=_flag("BACKGROUND_TASKS", True),
         fake_telemetry=_flag("FAKE_TELEMETRY", True),
         consumer_name=_text("REDIS_CONSUMER_NAME", "backend"),

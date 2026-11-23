@@ -87,4 +87,4 @@ def picture_entry(downlink_id: str, payload: bytes, **overrides) -> dict:
         "received_at": db.utcnow().isoformat(),
         **overrides,
     }
-    return {b"type": b"downlink.picture", b"json": json.dumps(body).encode(), b"payload": payload}
+    return {b"type": b"downlink.file", b"json": json.dumps(body).encode(), b"payload": payload}

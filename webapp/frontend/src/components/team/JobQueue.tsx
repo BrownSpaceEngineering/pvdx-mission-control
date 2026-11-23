@@ -81,7 +81,7 @@ export default function JobQueue({ version, onChange }: { version: number; onCha
               Created {formatTime(job.created_at)} by {job.submitted_by}
               {job.attempt > 0 && ` · attempt ${job.attempt}`}
               {job.state === "sending" && ` · ${job.bytes_done.toLocaleString()} of ${job.size.toLocaleString()} bytes`}
-              {job.expires_at && !["delivered", "transmitted", "rejected", "cancelled", "expired"].includes(job.state) &&
+              {job.expires_at && CANCELLABLE.has(job.state) &&
                 ` · expires ${formatTime(job.expires_at)}`}
             </p>
             {job.error && <p className="text-xs text-red-300">{job.error}</p>}

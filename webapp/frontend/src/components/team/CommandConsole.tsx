@@ -122,6 +122,11 @@ export default function CommandConsole({ onQueued }: { onQueued: () => void }) {
 
         {command && command.available && (
           <>
+            {command.handling && (
+              <p className="text-xs text-gray-400">
+                Handling on PVDX: <span className="text-gray-200">{command.handling}</span> · {command.data_bytes} data bytes
+              </p>
+            )}
             {command.note && <p className="text-sm text-gray-400">{command.note}</p>}
             {command.fields.length === 0 && <p className="text-sm text-gray-400">This command has no settings.</p>}
             {command.fields.map((field) => (

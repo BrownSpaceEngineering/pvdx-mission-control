@@ -11,7 +11,7 @@ import redis
 import downlinks
 import jobs
 import passes
-from bus import DOWNLINK_STREAM, STATUS_STREAM, TYPE_PICTURE, TYPE_STATUS, Bus, job_message, parse_entry, station_status
+from bus import DOWNLINK_STREAM, STATUS_STREAM, TYPE_FILE, TYPE_STATUS, Bus, job_message, parse_entry, station_status
 from db import audit, connection, transaction, utcnow
 from settings import Settings
 
@@ -49,7 +49,7 @@ class Dispatcher:
                 job = jobs.next_queued(conn)
                 if job is None:
                     return "idle"
-                problem = jobs.send_problem(job, now, self.settings)
+                problem = jobs.send_problem(job, now)
                 if problem:
                     jobs.fail(conn, job["id"], problem, "system", now)
                     return "not_sendable"
@@ -90,7 +90,7 @@ class Dispatcher:
         with connection(self.settings.db_path) as conn:
             if stream == STATUS_STREAM and kind == TYPE_STATUS:
                 return jobs.apply_status(conn, body, now)
-            if stream == DOWNLINK_STREAM and kind == TYPE_PICTURE:
+            if stream == DOWNLINK_STREAM and kind == TYPE_FILE:
                 with transaction(conn):
                     return downlinks.store(conn, body, payload, now)
         return "unknown_type"

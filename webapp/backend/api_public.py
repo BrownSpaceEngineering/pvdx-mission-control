@@ -33,11 +33,6 @@ async def _read_body(request: Request, limit: int) -> bytes:
     return bytes(body)
 
 
-@router.get("/display")
-def display_format() -> dict:
-    return {**display.DESCRIPTION, "levels": display.LEVELS, "bytes": display.BYTES}
-
-
 @router.post("/public/submissions", status_code=201)
 async def submit_image(request: Request) -> dict:
     payload = await _read_body(request, display.BYTES)

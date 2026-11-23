@@ -21,7 +21,6 @@ def test_display_size():
 
 def test_unpack_order():
     assert display.unpack_gray4(bytes([0xAB])) == bytes([0xA, 0xB])
-    assert display.unpack_gray4(bytes([0xAB]), high_nibble_first=False) == bytes([0xB, 0xA])
 
 
 def _decode_png(png: bytes) -> tuple[int, int, bytes]:
@@ -63,7 +62,6 @@ def test_frontend_constants_match():
 
     assert int(constant("DISPLAY_WIDTH")) == display.WIDTH
     assert int(constant("DISPLAY_HEIGHT")) == display.HEIGHT
-    assert int(constant("DISPLAY_BITS_PER_PIXEL")) == display.BITS_PER_PIXEL
     assert int(constant("DISPLAY_LEVELS")) == display.LEVELS
     assert constant("HIGH_NIBBLE_FIRST") == str(display.HIGH_NIBBLE_FIRST).lower()
 

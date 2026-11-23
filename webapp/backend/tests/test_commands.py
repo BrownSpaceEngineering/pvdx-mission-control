@@ -10,8 +10,9 @@ FUTURE = int(time.time()) + 3600
 
 VALID = {
     "set_device_enabled": ({"device": 3, "enabled": False}, "set_device_enabled"),
-    "set_device_broken": ({"device": 3, "broken": True}, "set_device_broken"),
-    "sleep_transmit": ({"seconds": 600}, "sleep_transmit"),
+    "take_iv_curve": ({"sampling_resolution": 100}, None),
+    "send_iv_curve": ({}, None),
+    "set_transmit": ({"on": False}, "set_transmit"),
     "reboot": ({}, "reboot"),
     "take_picture": ({"timestamp": FUTURE}, None),
     "send_pictures": ({"count": 2}, None),
@@ -38,10 +39,10 @@ def test_catalog_matches_the_team_table(team_client):
     sizes = {e["label"]: e["data_bytes"] for e in entries}
     assert sizes == {
         "Set device as enabled/disabled": 3,
-        "Set device as broken/unbroken": 3,
         "Update display": 8192,
-        "Sleep transmit": 4,
-        "Turn off transmit": 0,
+        "Take IV Curve": 4,
+        "Send IV Curve": 1,
+        "Turn on/off transmit": 1,
         "Reboot": 1,
         "Take picture": 4,
         "Send pictures": 4,
@@ -52,7 +53,10 @@ def test_catalog_matches_the_team_table(team_client):
         "Set power mode": 2,
     }
     unavailable = {e["name"] for e in entries if not e["available"]}
-    assert unavailable == {"update_display", "turn_off_transmit", "adcs_update_parameters"}
+    assert unavailable == {"update_display", "adcs_update_parameters"}
+    handling = {e["name"]: e["handling"] for e in entries}
+    assert handling["update_display"] == "MRAM" and handling["send_iv_curve"] == "Direct"
+    assert handling["reboot"] == ""
 
 
 @pytest.mark.parametrize("name", sorted(VALID))
@@ -82,9 +86,11 @@ def test_risky_commands_need_confirmation(team_client):
     ("name", "args", "message"),
     [
         ("set_adcs_opmode", {"mode": 2}, "must be one of"),
-        ("sleep_transmit", {"seconds": 0}, "at least"),
-        ("sleep_transmit", {"seconds": 2**32}, "at most"),
-        ("sleep_transmit", {"seconds": 1.5}, "whole number"),
+        ("take_iv_curve", {"sampling_resolution": 0}, "at least"),
+        ("take_iv_curve", {"sampling_resolution": 2**32}, "at most"),
+        ("take_iv_curve", {"sampling_resolution": 1.5}, "whole number"),
+        ("set_transmit", {"on": 1}, "true or false"),
+        ("send_iv_curve", {"count": 1}, "Unexpected argument"),
         ("set_device_enabled", {"device": 1, "enabled": "yes"}, "true or false"),
         ("set_device_enabled", {"device": 1, "enabled": True, "extra": 1}, "Unexpected argument"),
         ("send_pictures", {"count": True}, "must be a number"),
@@ -99,29 +105,17 @@ def test_bad_arguments_are_refused(team_client, name, args, message):
     assert message in response.json()["detail"]
 
 
-@pytest.mark.parametrize("name", ["update_display", "turn_off_transmit", "adcs_update_parameters", "nope"])
+@pytest.mark.parametrize("name", ["update_display", "adcs_update_parameters", "turn_off_transmit", "sleep_transmit", "nope"])
 def test_unavailable_commands_are_refused(team_client, name):
     response = team_client.post("/team/commands", json={"command": name, "confirm": name})
     assert response.status_code == 422
 
 
-def test_turn_off_transmit_can_be_enabled(settings, redis_client):
-    from dataclasses import replace
-
-    from fastapi.testclient import TestClient
-
-    import auth
-    import db
-    from app import create_app
-    from tests.conftest import TEAM_PASSWORD, TEAM_USER
-
-    app = create_app(replace(settings, allow_turn_off_transmit=True), bus_client=redis_client)
-    with db.connection(settings.db_path) as conn:
-        auth.create_user(conn, TEAM_USER, TEAM_PASSWORD, db.utcnow())
-    client = TestClient(app)
-    client.post("/auth/login", json={"username": TEAM_USER, "password": TEAM_PASSWORD})
-    response = client.post("/team/commands", json={"command": "turn_off_transmit", "confirm": "turn_off_transmit"})
-    assert response.status_code == 201, response.text
+def test_transmit_can_be_turned_off_and_back_on(team_client):
+    off = team_client.post("/team/commands", json={"command": "set_transmit", "args": {"on": False}, "confirm": "set_transmit"})
+    on = team_client.post("/team/commands", json={"command": "set_transmit", "args": {"on": True}, "confirm": "set_transmit"})
+    assert off.status_code == on.status_code == 201
+    assert off.json()["args"] == {"on": False} and on.json()["args"] == {"on": True}
 
 
 def test_picture_command_expires_before_its_time(team_client):

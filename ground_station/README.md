@@ -1,10 +1,10 @@
 # Ground station link
 
-The web app never talks to the radio. It hands uplink jobs to a ground
-station program over Redis and reads back what happened. This folder holds a
-**mock** ground station that simulates the radio. The real one (C++, linking
-CFDP and USLP) should replace it and read and write exactly the messages
-below. If it does, swapping it in needs no web app changes.
+The web app never talks to the radio. It hands uplink jobs to the ground
+station computer over Redis and reads back what happened. The ground station
+software (CFDP, USLP and the radio, from gr-ccsds) reads and writes the
+messages below. `main.py` is a mock in Python that reads and writes the same
+messages and simulates the radio, for web app work.
 
 ```
 Web app (FastAPI) ──gs:jobs──▶ ground station ──CFDP/SPP/USLP──▶ radio ──▶ PVDX
@@ -25,8 +25,9 @@ uv run pytest
 ```
 
 It connects to `REDIS_URL` (default `redis://localhost:6379/0`) and simulates
-timing at the bench flowgraph's 50,000 bits per second (`--bitrate`). A "Send
-pictures" command makes it send back that many test pictures.
+timing at the bench flowgraph's 50,000 bits per second (`--bitrate`). "Send
+pictures" makes it send back that many test pictures, and "Send IV Curve" an
+IV curve.
 
 ## Message contract, version 1
 
@@ -102,9 +103,9 @@ the binary uplink format, including the command ID numbers.
 | `command` | `args` | Team table |
 |---|---|---|
 | `set_device_enabled` | `device` (uint16), `enabled` (bool) | Set device as enabled/disabled, 3 bytes |
-| `set_device_broken` | `device` (uint16), `broken` (bool) | Set device as broken/unbroken, 3 bytes |
-| `sleep_transmit` | `seconds` (uint32) | Sleep transmit, 4 bytes |
-| `turn_off_transmit` | none | Turn off transmit, 0 bytes (disabled in the web app by default) |
+| `take_iv_curve` | `sampling_resolution` (uint32) | Take IV Curve, 4 bytes |
+| `send_iv_curve` | none | Send IV Curve, 1 byte |
+| `set_transmit` | `on` (bool) | Turn on/off transmit, 1 byte |
 | `reboot` | `flag` (always 1) | Reboot, 1 byte |
 | `take_picture` | `timestamp` (Unix seconds) | Take picture, 4 bytes |
 | `send_pictures` | `count` (int32, at least 1) | Send pictures, 4 bytes |
@@ -139,8 +140,8 @@ and limits is `webapp/backend/commands_catalog.py`.
 |---|---|
 | `accepted` | You've picked the job up. Send it promptly, before the deadline. |
 | `sending` | Progress; include `bytes_done`. |
-| `delivered` | **Images only, and only when PVDX's CFDP receiver confirmed complete delivery** (a Finished PDU saying delivery complete, with a matching checksum). |
-| `transmitted` | **Commands only.** It went out over the radio. The command path has no acknowledgement, so this isn't "delivered". |
+| `delivered` | **Only when PVDX's CFDP receiver confirmed complete delivery** (a Finished PDU saying delivery complete, with a matching checksum). |
+| `transmitted` | It went out over the radio with no acknowledgement path, so this isn't "delivered". Commands always end here, and so do images sent as an `Update display` command. |
 | `failed` | It didn't go out, or wasn't confirmed. Put a short reason in `error`; the team sees it. |
 
 If a job goes quiet, the web app flags it as stalled after 60 seconds without
@@ -150,7 +151,7 @@ turns out the file arrived.
 
 ### `gs:downlink`: files from PVDX
 
-`type: downlink.picture`, with `payload`:
+`type: downlink.file`, with `payload`:
 
 ```json
 {
@@ -166,17 +167,18 @@ turns out the file arrived.
 }
 ```
 
-`downlink_id` must be unique, 1–64 characters of letters, digits, `.`, `_`
-or `-`; repeats are ignored. The web app shows previews for `gray4` and
-`gray8` and stores any other format for download. The camera's real format
-isn't known yet. The maximum size is 4 MB.
+`kind` is `picture`, `iv_curve` or `file`. `downlink_id` must be unique,
+1–64 characters of letters, digits, `.`, `_` or `-`; repeats are ignored.
+The web app shows previews for `gray4` and `gray8` pictures and stores
+everything else for download. The camera's real format isn't known yet. The
+maximum size is 4 MB.
 
 ### `gs:heartbeat`: is the ground station running
 
 Every 5 seconds, `SET gs:heartbeat <json> EX 15` with:
 
 ```json
-{"version": 1, "at": "2026-11-20T18:02:00Z", "station": "cfdp-daemon"}
+{"version": 1, "at": "2026-11-20T18:02:00Z", "station": "ground-station"}
 ```
 
 The web app treats the ground station as offline, and sends nothing, when the
@@ -185,10 +187,11 @@ shut down cleanly.
 
 ## Still to confirm with flight software
 
-- Command ID numbers and the binary encoding (lives in the ground station)
+- Command ID numbers: probably the row numbers in the team's table, 1 to 13
+- The uplink packet layout: probably `pvdx/src/uplink.rs` in gr-ccsds
+- What the 1-byte data means for `Send IV Curve` (sent as 0) and `Turn on/off transmit` (1 on, 0 off)
 - Device numbers and power mode values
 - The 36-byte `ADCS Update Parameters` layout
 - Pixel order within each byte
 - Whether display images go up through CFDP or `Update display`
-- How transmit comes back on after `Turn off transmit`
-- The camera's picture size and format
+- The camera's picture format, and how PVDX names the files it sends down

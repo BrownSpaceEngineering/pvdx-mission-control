@@ -80,7 +80,7 @@ export default function StatusPanel({ version, onChange }: { version: number; on
               <p className="text-lg font-semibold">No pass</p>
               <p className="text-sm text-gray-400 mt-1">
                 Jobs only go out during a pass, while the ground station is online. A pass ends by
-                itself after {data.limits.pass_max_minutes} minutes.
+                itself after {data.pass_max_minutes} minutes.
               </p>
               <Button tone="primary" className="mt-3" disabled={busy} onClick={() => act("/team/pass/start")}>
                 Start pass

@@ -21,11 +21,11 @@ DESCRIPTION = {
 PREVIEWABLE = {"gray4", "gray8"}
 
 
-def unpack_gray4(data: bytes, high_nibble_first: bool = HIGH_NIBBLE_FIRST) -> bytes:
+def unpack_gray4(data: bytes) -> bytes:
     out = bytearray(len(data) * 2)
     for i, byte in enumerate(data):
         high, low = byte >> 4, byte & 0x0F
-        out[2 * i], out[2 * i + 1] = (high, low) if high_nibble_first else (low, high)
+        out[2 * i], out[2 * i + 1] = (high, low) if HIGH_NIBBLE_FIRST else (low, high)
     return bytes(out)
 
 

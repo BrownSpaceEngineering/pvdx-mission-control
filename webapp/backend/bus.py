@@ -20,7 +20,7 @@ STREAM_MAX_LENGTH = 10_000
 TYPE_IMAGE = "uplink.display_image"
 TYPE_COMMAND = "uplink.command"
 TYPE_STATUS = "job.status"
-TYPE_PICTURE = "downlink.picture"
+TYPE_FILE = "downlink.file"
 
 
 def job_message(job: sqlite3.Row) -> tuple[str, dict, bytes | None]:
@@ -41,19 +41,12 @@ def job_message(job: sqlite3.Row) -> tuple[str, dict, bytes | None]:
 
 
 def parse_entry(fields: dict) -> tuple[str, dict, bytes | None]:
-    def text(key: str) -> str:
-        value = fields.get(key.encode(), fields.get(key))
-        if value is None:
-            raise ValueError(f"entry has no {key!r} field")
-        return value.decode() if isinstance(value, bytes) else str(value)
-
-    body = json.loads(text("json"))
+    if b"type" not in fields or b"json" not in fields:
+        raise ValueError("entry needs type and json fields")
+    body = json.loads(fields[b"json"])
     if not isinstance(body, dict):
         raise ValueError("json field is not an object")
-    payload = fields.get(b"payload", fields.get("payload"))
-    if isinstance(payload, str):
-        payload = payload.encode("latin-1")
-    return text("type"), body, payload
+    return fields[b"type"].decode(), body, fields.get(b"payload")
 
 
 class Bus:
