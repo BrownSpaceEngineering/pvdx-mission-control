@@ -1,7 +1,7 @@
 [project]
 name = "ground-station"
 version = "0.1.0"
-description = "Mock PVDX ground station: the web app's stand-in until the C++ daemon exists"
+description = "Mock PVDX ground station for web app development"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

@@ -25,9 +25,8 @@ uv run pytest
 ```
 
 It connects to `REDIS_URL` (default `redis://localhost:6379/0`) and simulates
-timing at the bench flowgraph's 50,000 bits per second (`--bitrate`). "Send
-pictures" makes it send back that many test pictures, and "Send IV Curve" an
-IV curve.
+a 50,000 bits per second link (`--bitrate`). "Send pictures" and "Send IV
+Curve" make it send back test files.
 
 ## Message contract, version 1
 
@@ -76,9 +75,7 @@ images.
 
 The payload is the display bitmap: 256×64 pixels, 16 grey levels, 4 bits per
 pixel, rows from the top, left to right, so 8,192 bytes. The left pixel of
-each pair is in the high 4 bits; **this order isn't confirmed with flight
-software yet.** Whether it goes up through CFDP or the `Update display`
-command is the ground station's decision; the team hasn't settled it.
+each pair is in the high 4 bits (not confirmed yet).
 
 **Command** (`type: uplink.command`, no payload):
 
@@ -118,11 +115,10 @@ the binary uplink format, including the command ID numbers.
 disabled until its 36-byte layout is known. The source of truth for names
 and limits is `webapp/backend/commands_catalog.py`.
 
-**Rules**
+Rules:
 
-1. **Never start a job after its `deadline`.** Report `failed` instead. Once
-   the deadline passes, the web app tells the team the job wasn't sent, so
-   starting it late would make that untrue.
+1. Don't start a job after its `deadline`; report `failed` instead. The web
+   app tells the team a job wasn't sent once its deadline passes.
 2. Check an image's `payload` against `size` and `sha256` before sending it.
 3. Echo `job_id` and `attempt` exactly in every status. The web app ignores
    statuses for any other attempt.
@@ -138,16 +134,14 @@ and limits is `webapp/backend/commands_catalog.py`.
 
 | `state` | Meaning |
 |---|---|
-| `accepted` | You've picked the job up. Send it promptly, before the deadline. |
-| `sending` | Progress; include `bytes_done`. |
-| `delivered` | **Only when PVDX's CFDP receiver confirmed complete delivery** (a Finished PDU saying delivery complete, with a matching checksum). |
-| `transmitted` | It went out over the radio with no acknowledgement path, so this isn't "delivered". Commands always end here, and so do images sent as an `Update display` command. |
-| `failed` | It didn't go out, or wasn't confirmed. Put a short reason in `error`; the team sees it. |
+| `accepted` | You've picked the job up |
+| `sending` | Progress; include `bytes_done` |
+| `delivered` | PVDX's CFDP receiver confirmed the whole file arrived |
+| `transmitted` | Sent with no confirmation. Commands always end here, and so do images sent as `Update display` |
+| `failed` | Not sent or not confirmed; put a short reason in `error` |
 
-If a job goes quiet, the web app flags it as stalled after 60 seconds without
-a status, and fails it after 5 minutes so it can't block the queue. A later
-status for the same attempt still corrects it, so report `delivered` if it
-turns out the file arrived.
+A job with no status for 60 seconds is marked stalled, and failed after 5
+minutes. A later status for the same attempt still updates it.
 
 ### `gs:downlink`: files from PVDX
 
@@ -189,7 +183,7 @@ shut down cleanly.
 
 - Command ID numbers: probably the row numbers in the team's table, 1 to 13
 - The uplink packet layout: probably `pvdx/src/uplink.rs` in gr-ccsds
-- What the 1-byte data means for `Send IV Curve` (sent as 0) and `Turn on/off transmit` (1 on, 0 off)
+- What the 1-byte data means for `Send IV Curve` and `Turn on/off transmit`
 - Device numbers and power mode values
 - The 36-byte `ADCS Update Parameters` layout
 - Pixel order within each byte

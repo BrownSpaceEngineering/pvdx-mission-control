@@ -10,7 +10,7 @@
 
 ## Running/Building the Project (IN PROGRESS)
 
-Running everything locally takes four terminals, plus Redis (`brew install redis`):
+To run everything locally, install Redis (`brew install redis`) and use four terminals:
 
 ```sh
 redis-server
@@ -24,10 +24,9 @@ cd ground_station && uv sync && uv run python main.py   # mock ground station
 cd webapp/frontend && npm install && npm run dev        # http://localhost:3000
 ```
 
-- **Students:** open `/learn` to draw and submit an image.
-- **Team:** open `/team` to review images, send commands and start a pass.
-
-Use `localhost` in the browser, not `127.0.0.1`, or the team login won't stick.
+Students draw and submit images at `/learn`. The team reviews images, sends
+commands and starts passes at `/team`. Use `localhost` in the browser, not
+`127.0.0.1`, or the team login won't stick.
 
 ### `/webapp`
 
