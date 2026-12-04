@@ -64,6 +64,64 @@ def _angle(name: str, label: str, maximum: float) -> Field:
     return Field(name, label, "float", minimum=0, maximum=maximum)
 
 
+_ORBIT_ELEMENTS = (
+    _angle("inclination", "Inclination (degrees)", 180),
+    _angle("raan", "RAAN (degrees)", 360),
+    Field(
+        "eccentricity",
+        "Eccentricity",
+        "float",
+        help="The TLE leaves off the leading 0., so 0001234 is 0.0001234.",
+        minimum=0,
+        maximum=0.999999,
+    ),
+    _angle("argument_of_perigee", "Argument of perigee (degrees)", 360),
+    _angle("mean_anomaly", "Mean anomaly (degrees)", 360),
+    Field("mean_motion", "Mean motion (revolutions per day)", "float", minimum=0.1, maximum=20),
+)
+
+JD_2000 = 2_451_545.0
+JD_2100 = 2_488_069.5
+
+
+def _rotation(index: int) -> Field:
+    return Field(
+        f"rotation_{index}",
+        f"Device rotation value {index + 1}",
+        "int",
+        help="int8. What the 3 values mean isn't confirmed yet." if index == 0 else "",
+        minimum=-128,
+        maximum=127,
+    )
+
+
+_ADCS_FIELDS = (
+    Field(
+        "epoch",
+        "Epoch (Julian date, UTC)",
+        "float",
+        help="The TLE epoch as a Julian date, for example 2461013.52345678. Keep every decimal.",
+        minimum=JD_2000,
+        maximum=JD_2100,
+    ),
+    *_ORBIT_ELEMENTS,
+    Field(
+        "b_star",
+        "B* drag term (1/earth radii)",
+        "float",
+        help="The TLE writes 34123-4 for 0.34123e-4, which is 0.000034123.",
+        minimum=-1,
+        maximum=1,
+    ),
+    *(_rotation(i) for i in range(3)),
+    Field("flip_x", "Flip magnetorquer current: X", "bool", default=False),
+    Field("flip_y", "Flip magnetorquer current: Y", "bool", default=False),
+    Field("flip_z", "Flip magnetorquer current: Z", "bool", default=False),
+    Field("bdot_only", "Run B-dot only for about 1 hour", "bool", default=False),
+    Field("magnetorquers_off", "Turn off magnetorquers for about 1 hour", "bool", default=False),
+)
+
+
 COMMANDS: tuple[Command, ...] = (
     Command(
         "set_device_enabled",
@@ -85,8 +143,8 @@ COMMANDS: tuple[Command, ...] = (
         handling="MRAM",
     ),
     Command(
-        "take_iv_curve",
-        "Take IV Curve",
+        "set_iv_curve_resolution",
+        "Set IV Curve Resolution",
         4,
         (
             Field(
@@ -148,16 +206,9 @@ COMMANDS: tuple[Command, ...] = (
         "set_kepler_coefficients",
         "Set Kepler coefficients",
         24,
-        (
-            _angle("inclination", "Inclination (degrees)", 180),
-            _angle("raan", "RAAN (degrees)", 360),
-            Field("eccentricity", "Eccentricity", "float", minimum=0, maximum=0.999999),
-            _angle("argument_of_perigee", "Argument of perigee (degrees)", 360),
-            _angle("mean_anomaly", "Mean anomaly (degrees)", 360),
-            Field("mean_motion", "Mean motion (revolutions per day)", "float", minimum=0.1, maximum=20),
-        ),
+        _ORBIT_ELEMENTS,
         risky=True,
-        note="Field order is assumed from the repo's ADCS format; confirm with flight software.",
+        note="Field order is assumed to match ADCS Update Parameters; confirm with flight software.",
         handling="MRAM",
     ),
     Command(
@@ -186,11 +237,12 @@ COMMANDS: tuple[Command, ...] = (
     Command(
         "adcs_update_parameters",
         "ADCS Update Parameters",
-        36,
-        available=False,
-        unavailable_reason=(
-            "The field layout isn't known yet: the team's table says 36 bytes, "
-            "but the repo's ADCS format is 28."
+        40,
+        _ADCS_FIELDS,
+        risky=True,
+        note=(
+            "These are SGP4 mean elements: copy them straight from the TLE, not from "
+            "osculating Kepler elements. The 1-hour durations aren't confirmed yet."
         ),
         handling="MRAM",
     ),
@@ -201,14 +253,16 @@ COMMANDS: tuple[Command, ...] = (
         (
             Field(
                 "mode",
-                "Power mode number",
-                "int",
-                help="Power mode values aren't confirmed yet.",
-                minimum=0,
-                maximum=UINT16_MAX,
+                "Power mode",
+                "choice",
+                choices=((2, "Auto"), (1, "Low"), (3, "High")),
             ),
         ),
         risky=True,
+        note=(
+            "The values are the team table's 2-bit codes read as binary: auto = 10 (2), "
+            "low = 01 (1), high = 11 (3). 00 (no change) is left out because it does nothing."
+        ),
         handling="Direct",
     ),
 )
